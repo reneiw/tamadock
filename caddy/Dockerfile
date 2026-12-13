@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 FROM caddy:builder-alpine AS builder
 
 RUN xcaddy build \

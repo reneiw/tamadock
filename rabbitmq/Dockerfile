@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 FROM rabbitmq:alpine
 
 RUN rabbitmq-plugins enable --offline rabbitmq_management

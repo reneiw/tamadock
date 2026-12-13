@@ -1,18 +1,13 @@
+# syntax=docker/dockerfile:1
+
 ARG PHP_VERSION=8.3
 ARG DEBIAN_VERSION=bookworm
 
 FROM php:${PHP_VERSION}-fpm-${DEBIAN_VERSION}
 
-# Set Environment Variables
-ENV DEBIAN_FRONTEND=noninteractive
-
-
-# Start as root
-USER root
-
-RUN set -eux; \
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
     apt-get update; \
-    apt-get upgrade -y; \
     apt-get install -y --no-install-recommends \
             curl \
             git \
@@ -31,13 +26,12 @@ RUN set -eux; \
             libwebp-dev \
             libxpm-dev \
             libxml2-dev \
-            libz-dev \
+            zlib1g-dev \
             libzip-dev \
             unixodbc-dev \
             zip \
-            unzip;
-
-RUN set -eux; \
+            unzip; \
+    rm -rf /var/lib/apt/lists/*; \
     pecl channel-update pecl.php.net; \
     install_php_ext() { \
       extension="$1"; \
@@ -52,7 +46,7 @@ RUN set -eux; \
       install_php_ext "${extension}"; \
     done; \
     if ! php -m | grep -qi 'pdo_odbc'; then \
-      docker-php-ext-configure pdo_odbc --with-pdo-odbc=unixODBC,/usr && \
+      docker-php-ext-configure pdo_odbc --with-pdo-odbc=unixODBC,/usr; \
       docker-php-ext-install -j"$(nproc)" pdo_odbc; \
     fi; \
     docker-php-ext-configure gd \
@@ -60,147 +54,97 @@ RUN set -eux; \
             --with-jpeg \
             --with-webp \
             --with-xpm \
-            --with-freetype && \
-    docker-php-ext-install -j"$(nproc)" gd && \
-    pecl install -o -f -D 'enable-redis-igbinary="yes" enable-redis-lz4="yes"' igbinary redis && \
-    docker-php-ext-enable igbinary redis && \
+            --with-freetype; \
+    docker-php-ext-install -j"$(nproc)" gd; \
+    pecl install igbinary; \
+    pecl install -D 'enable-redis-igbinary="yes" enable-redis-lz4="yes"' redis; \
+    docker-php-ext-enable igbinary redis; \
     if ! php -m | grep -qi '^msgpack$'; then \
-      pecl install msgpack && docker-php-ext-enable msgpack; \
+      pecl install msgpack; \
+      docker-php-ext-enable msgpack; \
     fi; \
-    php -m | grep -qi 'intl' && \
-    php -m | grep -qi 'msgpack' && \
-    php -m | grep -qi 'pdo_odbc' && \
-    php -m | grep -qi 'pdo_pgsql' && \
-    php -m | grep -qi 'sockets' && \
-    php -m | grep -qi 'opcache';
-
-###########################################################################
-# PHP RDKAFKA:
-###########################################################################
-ARG INSTALL_RDKAFKA=false
-
-RUN if [ ${INSTALL_RDKAFKA} = true ]; then \
-  apt-get install -yqq --no-install-recommends librdkafka-dev \
-  && pecl install rdkafka \
-  && docker-php-ext-enable rdkafka \
-  && php -m | grep -q 'rdkafka' \
-;fi
-
-###########################################################################
-# PHP GRPC:
-###########################################################################
-ARG INSTALL_GRPC=false
-
-RUN if [ ${INSTALL_GRPC} = true ]; then \
-  pecl channel-update pecl.php.net \
-  &&  pecl install grpc \
-  && docker-php-ext-enable grpc \
-  && php -m | grep -q 'grpc' \
-  ;fi
-
-###########################################################################
-# PHP GRPC:
-###########################################################################
-ARG INSTALL_PROTOBUF=false
-
-RUN if [ ${INSTALL_PROTOBUF} = true ]; then \
-  pecl channel-update pecl.php.net \
-  &&  pecl install protobuf \
-  && docker-php-ext-enable protobuf \
-  && php -m | grep -q 'protobuf' \
-  ;fi
-
-###########################################################################
-# PHP AHOCORASICK:
-###########################################################################
-ARG INSTALL_AHOCORASICK=false
-
-RUN if [ "${INSTALL_AHOCORASICK}" = true ]; then \
-  git clone --depth 1 https://git.papamk.com/packagist/aho-corasick.git /tmp/aho-corasick \
-  && cd /tmp/aho-corasick \
-  && ./build.sh \
-  && cp .libs/ahocorasick.so "$(php-config --extension-dir)/ahocorasick.so" \
-  && docker-php-ext-enable ahocorasick \
-  && php -m | grep -q '^ahocorasick$' \
-;fi
-
-
-###########################################################################
-# PHP SWOOLE:
-###########################################################################
-ARG INSTALL_SWOOLE=false
-
-RUN if [ "${INSTALL_SWOOLE}" = true ]; then \
-  pecl install swoole \
-  && docker-php-ext-enable swoole \
-  && echo "swoole.use_shortname='Off'" > /usr/local/etc/php/conf.d/zz-swoole.ini \
-  && php -m | grep -q '^swoole$' \
-;fi
-
-###########################################################################
-# xDebug:
-###########################################################################
-ARG INSTALL_XDEBUG=false
-
-RUN if [ ${INSTALL_XDEBUG} = true ]; then \
-  # Install the xdebug extension
-  # https://xdebug.org/docs/compat
-  pecl install xdebug-3.4.0 \
-  && docker-php-ext-enable xdebug \
-  ;fi
-COPY ./xdebug.ini /usr/local/etc/php/conf.d/xdebug.ini
-
-###########################################################################
-# xlswriter:
-###########################################################################
-ARG INSTALL_XLS_WRITER=false
-
-RUN if [ ${INSTALL_XLS_WRITER} = true ]; then \
-  pecl install xlswriter \
-  && docker-php-ext-enable xlswriter \
-  ;fi
-
-
-ARG INSTALL_XHPROF=false
-
-RUN set -eux; \
-  if [ ${INSTALL_XHPROF} = true ]; then \
-  # Install the php xhprof extension
-  pecl install xhprof \
-  && docker-php-ext-enable xhprof \
-  ;fi
-
-
-###########################################################################
-# MongoDB:
-###########################################################################
-
-ARG INSTALL_MONGO=false
-
-RUN if [ ${INSTALL_MONGO} = true ]; then \
-  pecl install mongodb \
-  && docker-php-ext-enable mongodb; \
-  fi
-
-COPY ./laravel.ini /usr/local/etc/php/conf.d
-COPY ./xlaravel.pool.conf /usr/local/etc/php-fpm.d/
-COPY ./opcache.ini /usr/local/etc/php/conf.d/opcache.ini
-
-USER root
-
-# Clean up
-RUN apt-get clean && \
-    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* && \
+    php -m | grep -qi 'intl'; \
+    php -m | grep -qi 'msgpack'; \
+    php -m | grep -qi 'pdo_odbc'; \
+    php -m | grep -qi 'pdo_pgsql'; \
+    php -m | grep -qi 'sockets'; \
+    php -m | grep -qi 'opcache'; \
+    rm -rf /tmp/* /var/tmp/*; \
     rm -f /var/log/lastlog /var/log/faillog
 
-# Configure non-root user.
-ARG PUID=1000
-ENV PUID=${PUID}
-ARG PGID=1000
-ENV PGID=${PGID}
+ARG INSTALL_RDKAFKA=false
+ARG INSTALL_GRPC=false
+ARG INSTALL_PROTOBUF=false
+ARG INSTALL_AHOCORASICK=false
+ARG INSTALL_SWOOLE=false
+ARG INSTALL_XDEBUG=false
+ARG INSTALL_XLS_WRITER=false
+ARG INSTALL_XHPROF=false
+ARG INSTALL_MONGO=false
 
-RUN groupmod -o -g ${PGID} www-data && \
-    usermod -o -u ${PUID} -g www-data www-data
+RUN set -eu; \
+    if [ "${INSTALL_RDKAFKA}" = true ]; then \
+        apt-get update -qq; \
+        DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends librdkafka-dev; \
+        rm -rf /var/lib/apt/lists/*; \
+        pecl install rdkafka; \
+        docker-php-ext-enable rdkafka; \
+        php -m | grep -qi '^rdkafka$'; \
+    fi; \
+    if [ "${INSTALL_GRPC}" = true ]; then \
+        pecl install grpc; \
+        docker-php-ext-enable grpc; \
+        php -m | grep -qi '^grpc$'; \
+    fi; \
+    if [ "${INSTALL_PROTOBUF}" = true ]; then \
+        pecl install protobuf; \
+        docker-php-ext-enable protobuf; \
+        php -m | grep -qi '^protobuf$'; \
+    fi; \
+    if [ "${INSTALL_AHOCORASICK}" = true ]; then \
+        git clone --depth 1 https://git.papamk.com/packagist/aho-corasick.git /tmp/aho-corasick; \
+        (cd /tmp/aho-corasick && ./build.sh); \
+        cp /tmp/aho-corasick/.libs/ahocorasick.so "$(php-config --extension-dir)/ahocorasick.so"; \
+        docker-php-ext-enable ahocorasick; \
+        php -m | grep -qi '^ahocorasick$'; \
+    fi; \
+    if [ "${INSTALL_SWOOLE}" = true ]; then \
+        pecl install swoole; \
+        docker-php-ext-enable swoole; \
+        echo "swoole.use_shortname='Off'" > /usr/local/etc/php/conf.d/zz-swoole.ini; \
+        php -m | grep -qi '^swoole$'; \
+    fi; \
+    if [ "${INSTALL_XDEBUG}" = true ]; then \
+        pecl install xdebug-3.4.0; \
+        docker-php-ext-enable xdebug; \
+        php -m | grep -qi '^xdebug$'; \
+    fi; \
+    if [ "${INSTALL_XLS_WRITER}" = true ]; then \
+        pecl install xlswriter; \
+        docker-php-ext-enable xlswriter; \
+        php -m | grep -qi '^xlswriter$'; \
+    fi; \
+    if [ "${INSTALL_XHPROF}" = true ]; then \
+        pecl install xhprof; \
+        docker-php-ext-enable xhprof; \
+        php -m | grep -qi '^xhprof$'; \
+    fi; \
+    if [ "${INSTALL_MONGO}" = true ]; then \
+        pecl install mongodb; \
+        docker-php-ext-enable mongodb; \
+        php -m | grep -qi '^mongodb$'; \
+    fi; \
+    rm -rf /tmp/* /var/tmp/*
+
+COPY ./laravel.ini ./opcache.ini ./xdebug.ini /usr/local/etc/php/conf.d/
+COPY ./xlaravel.pool.conf /usr/local/etc/php-fpm.d/
+
+ARG PUID=1000
+ARG PGID=1000
+ENV PUID=${PUID} PGID=${PGID}
+
+RUN groupmod -o -g "${PGID}" www-data && \
+    usermod -o -u "${PUID}" -g www-data www-data
 
 # Configure locale.
 ARG LOCALE=POSIX

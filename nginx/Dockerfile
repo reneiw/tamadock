@@ -1,35 +1,24 @@
+# syntax=docker/dockerfile:1
+
 FROM openresty/openresty:alpine
 
-RUN apk update \
-    && apk upgrade \
-    && apk --update add logrotate \
-    && apk add --no-cache openssl \
-    && apk add --no-cache bash 
+RUN apk add --no-cache bash curl logrotate openssl \
+    && (grep -q '^www-data:' /etc/group || addgroup -g 82 -S www-data) \
+    && adduser -u 82 -D -S -G www-data www-data \
+    && touch /var/log/messages
 
-RUN apk add --no-cache curl
-
-RUN set -x ; \
-    addgroup -g 82 -S www-data ; \
-    adduser -u 82 -D -S -G www-data www-data && exit 0 ; exit 1
+COPY logrotate/nginx /etc/logrotate.d/
+COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
+COPY mime.types /etc/nginx/mime.types
 
 ARG PHP_UPSTREAM_CONTAINER=php-fpm
 ARG PHP_UPSTREAM_PORT=9000
 
-# Create 'messages' file used from 'logrotate'
-RUN touch /var/log/messages
+RUN printf 'upstream php-upstream { server %s:%s; }\n' "$PHP_UPSTREAM_CONTAINER" "$PHP_UPSTREAM_PORT" > /etc/nginx/conf.d/upstream.conf \
+    && rm -f /etc/nginx/conf.d/default.conf
 
-# Copy 'logrotate' config file
-COPY logrotate/nginx /etc/logrotate.d/
-
-COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
-COPY mime.types /etc/nginx/mime.types
-
-# Set upstream conf and remove the default conf
-RUN echo "upstream php-upstream { server ${PHP_UPSTREAM_CONTAINER}:${PHP_UPSTREAM_PORT}; }" > /etc/nginx/conf.d/upstream.conf \
-    && rm /etc/nginx/conf.d/default.conf
-
-ADD ./startup.sh /opt/startup.sh
+# Keep OpenResty's default CMD. The startup script is optional.
+COPY --chmod=0755 startup.sh /opt/startup.sh
 RUN sed -i 's/\r//g' /opt/startup.sh
-#CMD ["/bin/bash", "/opt/startup.sh"]
 
 EXPOSE 80 81 443

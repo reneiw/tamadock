@@ -1,13 +1,15 @@
-ARG MYSQL_VERSION
+# syntax=docker/dockerfile:1
+
+ARG MYSQL_VERSION=latest
 FROM mysql:${MYSQL_VERSION}
 
 ARG TZ=UTC
-ENV TZ ${TZ}
-RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone && chown -R mysql:root /var/lib/mysql/
+ENV TZ=${TZ}
+RUN ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime \
+    && printf '%s\n' "$TZ" > /etc/timezone \
+    && chown -R mysql:root /var/lib/mysql/
 
-COPY my.cnf /etc/mysql/conf.d/my.cnf
-
-RUN chmod 0444 /etc/mysql/conf.d/my.cnf
+COPY --chmod=0444 my.cnf /etc/mysql/conf.d/my.cnf
 
 CMD ["mysqld"]
 

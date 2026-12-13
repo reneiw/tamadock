@@ -1,7 +1,8 @@
+# syntax=docker/dockerfile:1
+
 FROM mongo:latest
 
-
-VOLUME /data/db /data/configdb
+VOLUME ["/data/db", "/data/configdb"]
 
 CMD ["mongod"]
 

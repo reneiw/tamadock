@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 ARG HYPERF_VERSION=latest
 
 FROM hyperf/hyperf:${HYPERF_VERSION}
@@ -18,7 +20,7 @@ ARG INSTALL_PROTOBUF=false
 ARG INSTALL_XLS_WRITER=false
 ARG INSTALL_AHOCORASICK=false
 
-RUN set -eux; \
+RUN set -eu; \
     PHP_BUILD_VERSION="$(php -r 'echo PHP_MAJOR_VERSION . PHP_MINOR_VERSION;')"; \
     PHP_CONF_DIR="/etc/php${PHP_BUILD_VERSION}/conf.d"; \
     apk add --no-cache \
@@ -28,18 +30,26 @@ RUN set -eux; \
         "php${PHP_BUILD_VERSION}-pdo_pgsql" \
         "php${PHP_BUILD_VERSION}-pgsql" \
         git; \
+    if [ "${INSTALL_RDKAFKA}" != true ] && [ "${INSTALL_GRPC}" != true ] && \
+       [ "${INSTALL_PROTOBUF}" != true ] && [ "${INSTALL_XLS_WRITER}" != true ] && \
+       [ "${INSTALL_AHOCORASICK}" != true ]; then \
+        rm -rf /var/cache/apk/* /tmp/* /usr/share/man; \
+        exit 0; \
+    fi; \
+    set -- ${PHPIZE_DEPS:-autoconf build-base linux-headers pkgconf} "php${PHP_BUILD_VERSION}-dev" "php${PHP_BUILD_VERSION}-pear"; \
     if [ "${INSTALL_RDKAFKA}" = true ]; then \
         apk add --no-cache librdkafka; \
+        set -- "$@" librdkafka-dev; \
     fi; \
     if [ "${INSTALL_PROTOBUF}" = true ]; then \
         apk add --no-cache protobuf-dev; \
     fi; \
-    apk add --no-cache --virtual .build-deps \
-        $PHPIZE_DEPS \
-        librdkafka-dev; \
-    ln -sf "/usr/bin/phpize${PHP_BUILD_VERSION}" /usr/local/bin/phpize; \
-    ln -sf "/usr/bin/php-config${PHP_BUILD_VERSION}" /usr/local/bin/php-config; \
-    ln -sf "/usr/bin/pecl${PHP_BUILD_VERSION}" /usr/local/bin/pecl; \
+    apk add --no-cache --virtual .build-deps "$@"; \
+    mkdir -p /tmp/php-tools; \
+    export PATH="/tmp/php-tools:$PATH"; \
+    ln -sf "/usr/bin/phpize${PHP_BUILD_VERSION}" /tmp/php-tools/phpize; \
+    ln -sf "/usr/bin/php-config${PHP_BUILD_VERSION}" /tmp/php-tools/php-config; \
+    ln -sf "/usr/bin/pecl${PHP_BUILD_VERSION}" /tmp/php-tools/pecl; \
     if [ "${INSTALL_RDKAFKA}" = true ]; then \
         pecl install rdkafka; \
         echo "extension=rdkafka.so" > "${PHP_CONF_DIR}/30_rdkafka.ini"; \
@@ -62,9 +72,8 @@ RUN set -eux; \
     fi; \
     if [ "${INSTALL_AHOCORASICK}" = true ]; then \
         git clone --depth 1 https://git.papamk.com/packagist/aho-corasick.git /tmp/aho-corasick; \
-        cd /tmp/aho-corasick; \
-        ./build.sh; \
-        cp .libs/ahocorasick.so "$(php-config --extension-dir)/ahocorasick.so"; \
+        (cd /tmp/aho-corasick && ./build.sh); \
+        cp /tmp/aho-corasick/.libs/ahocorasick.so "$(php-config --extension-dir)/ahocorasick.so"; \
         echo "extension=ahocorasick.so" > "${PHP_CONF_DIR}/40_ahocorasick.ini"; \
         php -m | grep -q '^ahocorasick$'; \
     fi; \

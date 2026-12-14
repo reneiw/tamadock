@@ -1,5 +1,8 @@
 {
 	debug
+	log default {
+		exclude http.log.error.asspp
+	}
 	storage file_system {
 		root /etc/caddy/certs
 	}

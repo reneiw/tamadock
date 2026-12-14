@@ -53,6 +53,7 @@ services:
     healthcheck:
       <<: *healthcheck
       test: ["CMD-SHELL", "php -v >/dev/null 2>&1"]
+      start_interval: 200ms
       retries: 3
 
   ### PHP-FPM ##############################################
@@ -74,7 +75,11 @@ services:
         PGID: "${PHP_FPM_PGID}"
         LOCALE: "${PHP_FPM_DEFAULT_LOCALE}"
     volumes:
-      - ./php-fpm/php${PHP_VERSION}.ini:/usr/local/etc/php/php.ini
+      - type: bind
+        source: ./php-fpm/php${PHP_VERSION}.ini
+        target: /usr/local/etc/php/php.ini
+        bind:
+          create_host_path: false
       - ${APP_CODE_PATH_HOST}:${APP_CODE_PATH_CONTAINER}${APP_CODE_CONTAINER_FLAG}
       - ${PHP_FPM_HOST_LOG_PATH}:/var/log/php-fpm
     ports:
@@ -96,6 +101,7 @@ services:
     healthcheck:
       <<: *healthcheck
       test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1"]
+      start_interval: 200ms
       retries: 3
 
   ### PHP Worker ###########################################
@@ -198,7 +204,7 @@ services:
     platform: ${MYSQL_PLATFORM}
     healthcheck:
       <<: *healthcheck
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       start_period: 30s
 
   ### Redis ################################################
@@ -219,7 +225,7 @@ services:
       - backend
     healthcheck:
       <<: *healthcheck
-      test: ["CMD-SHELL", "valkey-cli -a \"$REDIS_PASSWORD\" ping | grep PONG >/dev/null"]
+      test: ["CMD-SHELL", "valkey-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG >/dev/null"]
 
   mailhog:
     build: ./mailhog

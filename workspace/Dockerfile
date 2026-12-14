@@ -158,4 +158,9 @@ RUN sed -i 's/\r//' /root/aliases.sh && \
   echo "export PS1='[\u@\h \W]$'" >> ~/.bashrc && \
   echo "" >> ~/.bashrc
 
+ARG PUID=1000
+ARG PGID=1000
+RUN groupadd -o -g "${PGID}" tamadock && \
+    useradd -o -u "${PUID}" -g tamadock -m -s /bin/bash tamadock
+
 WORKDIR /var/www

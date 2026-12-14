@@ -143,7 +143,8 @@ ARG PUID=1000
 ARG PGID=1000
 ENV PUID=${PUID} PGID=${PGID}
 
-RUN groupmod -o -g "${PGID}" www-data && \
+RUN mkdir -p /var/log/php-fpm && \
+    groupmod -o -g "${PGID}" www-data && \
     usermod -o -u "${PUID}" -g www-data www-data
 
 # Configure locale.

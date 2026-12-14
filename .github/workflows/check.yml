@@ -1,0 +1,12 @@
+name: Stack checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose version
+      - run: docker compose --env-file .env.example --profile '*' config --quiet
+      - run: python3 -B -m unittest discover -s tests -v
